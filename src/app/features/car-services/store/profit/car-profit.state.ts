@@ -40,12 +40,21 @@ export class CarProfitState {
     return state.currentParams;
   }
 
-  @Action(CarProfitActions.LoadCarProfitSummary)
+  @Action(CarProfitActions.LoadCarProfitSummary, { cancelUncompleted: true })
   loadCarProfitSummary(
     ctx: StateContext<CarProfitStateModel>,
     action: CarProfitActions.LoadCarProfitSummary,
   ) {
-    ctx.patchState({ loading: true, error: null, currentParams: action.params });
+    const { summary: oldSummary, currentParams } = ctx.getState();
+    const sameMonth =
+      currentParams?.year === action.params.year && currentParams?.month === action.params.month;
+    // Same month: the old figures stay on screen. Another month: never show the wrong figures.
+    ctx.patchState({
+      summary: sameMonth ? oldSummary : null,
+      loading: true,
+      error: null,
+      currentParams: action.params,
+    });
 
     return this.carProfitService.getCarProfitSummary(action.params).pipe(
       tap((summary) => {

@@ -1,13 +1,23 @@
 import { Injectable, inject } from '@angular/core';
 import { State, Action, StateContext, Selector } from '@ngxs/store';
 import { tap, catchError } from 'rxjs/operators';
-import { of } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
 import { CarBookingService } from '../../services/bookings/car-booking.service';
 import { CarBookingActions } from './car-booking.actions';
 import { CarBookingStateModel, carBookingStateDefaults } from './car-booking.models';
-import { CarBooking, CarBookingCountByStatus } from '@core/models/car-booking.model';
+import {
+  CarBooking,
+  CarBookingCountByStatus,
+  CarBookingStatus,
+} from '@core/models/car-booking.model';
 import { PaginationMeta } from '@core/models/api.model';
 import { NotificationService } from '@core/services/notification.service';
+import {
+  BackgroundReloader,
+  optimisticUpdate,
+  optimisticUpdateMany,
+  sentFields,
+} from '@core/store/optimistic';
 
 @State<CarBookingStateModel>({
   name: 'carBooking',
@@ -17,6 +27,8 @@ import { NotificationService } from '@core/services/notification.service';
 export class CarBookingState {
   private readonly carBookingService = inject(CarBookingService);
   private readonly notification = inject(NotificationService);
+
+  private readonly reloader = new BackgroundReloader();
 
   // ─── Selectors ──────────────────────────────────────────────────────────────
 
@@ -72,11 +84,19 @@ export class CarBookingState {
 
   // ─── Helper ─────────────────────────────────────────────────────────────────
 
-  private refresh(ctx: StateContext<CarBookingStateModel>): void {
-    const state = ctx.getState();
-    if (state.lastQueryParams) {
-      ctx.dispatch(new CarBookingActions.LoadCarBookings(state.lastQueryParams));
+  /**
+   * Load the list again after a mutation. It does not set `loading`, so the table stays visible.
+   * The reload waits for optimistic saves that are still in flight (see BackgroundReloader).
+   */
+  private reloadInBackground(ctx: StateContext<CarBookingStateModel>) {
+    const lastQueryParams = ctx.getState().lastQueryParams;
+    if (!lastQueryParams) {
+      return EMPTY;
     }
+    return this.reloader.reload(
+      () => this.carBookingService.getCarBookings(lastQueryParams),
+      (response) => ctx.patchState({ carBookings: response.data, meta: response.meta }),
+    );
   }
 
   // ─── Load List ──────────────────────────────────────────────────────────────
@@ -86,6 +106,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.LoadCarBookings,
   ) {
+    // This load replaces a background reload that waits or is in flight.
+    this.reloader.cancel();
     ctx.patchState({ loading: true, error: null, lastQueryParams: action.params });
     return this.carBookingService.getCarBookings(action.params).pipe(
       tap((response) => {
@@ -170,7 +192,10 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.CreateCarBooking,
   ) {
-    ctx.patchState({ loading: true, error: null });
+    // Not optimistic: the server creates the booking code and resolves the agency.
+    // The row cannot show before the server answers. `loading` is the only sign
+    // that the request is in flight, so it is on until then.
+    ctx.patchState({ loading: true });
     return this.carBookingService.createCarBooking(action.dto).pipe(
       tap((carBooking) => {
         ctx.dispatch(new CarBookingActions.CreateCarBookingSuccess(carBooking));
@@ -190,7 +215,7 @@ export class CarBookingState {
   createCarBookingSuccess(ctx: StateContext<CarBookingStateModel>) {
     ctx.patchState({ loading: false, error: null });
     this.notification.showSuccess('Car booking created successfully');
-    this.refresh(ctx);
+    return this.reloadInBackground(ctx);
   }
 
   @Action(CarBookingActions.CreateCarBookingFailure)
@@ -198,7 +223,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.CreateCarBookingFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Not optimistic, so there is nothing to revert. Only a failed load writes `error`.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to create car booking');
   }
 
@@ -209,8 +235,21 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.UpdateCarBooking,
   ) {
-    ctx.patchState({ loading: true, error: null });
-    return this.carBookingService.updateCarBooking(action.id, action.dto).pipe(
+    const fields = sentFields(action.dto);
+    const priceChanged = 'sellingPrice' in fields || 'receivingPrice' in fields;
+
+    return optimisticUpdate(ctx, {
+      key: 'carBookings',
+      id: action.id,
+      changes: (current) => {
+        const next: CarBooking = { ...current, ...fields };
+        // Same rule as the server: a price change sets debt = selling price - receiving price.
+        return priceChanged
+          ? { ...next, debtAmount: next.sellingPrice - next.receivingPrice }
+          : next;
+      },
+      request: this.carBookingService.updateCarBooking(action.id, action.dto),
+    }).pipe(
       tap((carBooking) => {
         ctx.dispatch(new CarBookingActions.UpdateCarBookingSuccess(carBooking));
       }),
@@ -251,7 +290,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.UpdateCarBookingFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Keep the list visible. An optimistic change is already reverted.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to update car booking');
   }
 
@@ -262,8 +302,12 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.CancelCarBooking,
   ) {
-    ctx.patchState({ loading: true, error: null });
-    return this.carBookingService.cancelCarBooking(action.id).pipe(
+    return optimisticUpdate(ctx, {
+      key: 'carBookings',
+      id: action.id,
+      changes: { status: CarBookingStatus.CANCELLED },
+      request: this.carBookingService.cancelCarBooking(action.id),
+    }).pipe(
       tap((carBooking) => {
         ctx.dispatch(new CarBookingActions.CancelCarBookingSuccess(carBooking));
       }),
@@ -289,7 +333,7 @@ export class CarBookingState {
     );
     ctx.patchState({ carBookings, loading: false, error: null });
     this.notification.showSuccess('Car booking cancelled successfully');
-    this.refresh(ctx);
+    return this.reloadInBackground(ctx);
   }
 
   @Action(CarBookingActions.CancelCarBookingFailure)
@@ -297,7 +341,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.CancelCarBookingFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Keep the list visible. An optimistic change is already reverted.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to cancel car booking');
   }
 
@@ -308,8 +353,13 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.CancelTransfer,
   ) {
-    ctx.patchState({ loading: true, error: null });
-    return this.carBookingService.cancelTransfer(action.id).pipe(
+    // The server cancels the original booking. The compensation booking is never in this list.
+    return optimisticUpdate(ctx, {
+      key: 'carBookings',
+      id: action.id,
+      changes: { status: CarBookingStatus.CANCELLED },
+      request: this.carBookingService.cancelTransfer(action.id),
+    }).pipe(
       tap((response) => {
         ctx.dispatch(new CarBookingActions.CancelTransferSuccess(response));
       }),
@@ -333,7 +383,7 @@ export class CarBookingState {
       .carBookings.map((b) => (b.id === originalBooking.id ? originalBooking : b));
     ctx.patchState({ carBookings, loading: false, error: null });
     this.notification.showSuccess('Transfer cancelled successfully');
-    this.refresh(ctx);
+    return this.reloadInBackground(ctx);
   }
 
   @Action(CarBookingActions.CancelTransferFailure)
@@ -341,7 +391,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.CancelTransferFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Keep the list visible. An optimistic change is already reverted.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to cancel transfer');
   }
 
@@ -352,12 +403,17 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.BulkUpdatePaymentStatus,
   ) {
-    ctx.patchState({ loading: true, error: null });
-    return this.carBookingService.bulkUpdatePaymentStatus(action.dto).pipe(
+    return optimisticUpdateMany(ctx, {
+      key: 'carBookings',
+      ids: action.dto.bookingIds,
+      changes: { paymentStatus: action.dto.paymentStatus },
+      request: this.carBookingService.bulkUpdatePaymentStatus(action.dto),
+    }).pipe(
       tap((response) => {
         ctx.dispatch(new CarBookingActions.BulkUpdatePaymentStatusSuccess(response));
       }),
       catchError((error) => {
+        // The optimistic change is already reverted.
         ctx.dispatch(
           new CarBookingActions.BulkUpdatePaymentStatusFailure(
             error.message || 'Failed to update payment status',
@@ -372,7 +428,7 @@ export class CarBookingState {
   bulkUpdatePaymentStatusSuccess(ctx: StateContext<CarBookingStateModel>) {
     ctx.patchState({ loading: false, error: null });
     this.notification.showSuccess('Payment status updated successfully');
-    this.refresh(ctx);
+    return this.reloadInBackground(ctx);
   }
 
   @Action(CarBookingActions.BulkUpdatePaymentStatusFailure)
@@ -380,7 +436,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.BulkUpdatePaymentStatusFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Keep the list visible. An optimistic change is already reverted.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to update payment status');
   }
 
@@ -391,7 +448,10 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.TransferCarBooking,
   ) {
-    ctx.patchState({ loading: true, error: null });
+    // Not optimistic: the transferred row needs the transfer booking that the server creates.
+    // The row cannot show before the server answers. `loading` is the only sign
+    // that the request is in flight, so it is on until then.
+    ctx.patchState({ loading: true });
     return this.carBookingService.transferToPartner(action.bookingId, action.dto).pipe(
       tap((response) => {
         ctx.dispatch(new CarBookingActions.TransferCarBookingSuccess(response));
@@ -426,6 +486,7 @@ export class CarBookingState {
       error: null,
     });
     this.notification.showSuccess('Car booking transferred successfully');
+    return this.reloadInBackground(ctx);
   }
 
   @Action(CarBookingActions.TransferCarBookingFailure)
@@ -433,7 +494,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.TransferCarBookingFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Not optimistic, so there is nothing to revert. Only a failed load writes `error`.
+    ctx.patchState({ loading: false });
     this.notification.showError(action.error || 'Failed to transfer car booking');
   }
 
@@ -444,7 +506,10 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.UpdateTransferPricing,
   ) {
-    ctx.patchState({ loading: true, error: null });
+    // Not optimistic: the server calculates the prices of the transfer booking.
+    // The row cannot show before the server answers. `loading` is the only sign
+    // that the request is in flight, so it is on until then.
+    ctx.patchState({ loading: true });
     return this.carBookingService.updateTransferPricing(action.originalBookingId, action.dto).pipe(
       tap((response) => {
         ctx.dispatch(new CarBookingActions.UpdateTransferPricingSuccess(response));
@@ -481,6 +546,7 @@ export class CarBookingState {
       error: null,
     });
     this.notification.showSuccess('Transfer pricing updated successfully');
+    return this.reloadInBackground(ctx);
   }
 
   @Action(CarBookingActions.UpdateTransferPricingFailure)
@@ -488,7 +554,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.UpdateTransferPricingFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Not optimistic, so there is nothing to revert. Only a failed load writes `error`.
+    ctx.patchState({ loading: false });
     this.notification.showError(action.error || 'Failed to update transfer pricing');
   }
 
@@ -499,8 +566,17 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.UpdateOriginalPricing,
   ) {
-    ctx.patchState({ loading: true, error: null });
-    return this.carBookingService.updateOriginalPricing(action.originalBookingId, action.dto).pipe(
+    return optimisticUpdate(ctx, {
+      key: 'carBookings',
+      id: action.originalBookingId,
+      changes: {
+        sellingPrice: action.dto.sellingPrice,
+        receivingPrice: action.dto.receivingPrice,
+        // Same rule as the server: debt = selling price - receiving price.
+        debtAmount: action.dto.sellingPrice - action.dto.receivingPrice,
+      },
+      request: this.carBookingService.updateOriginalPricing(action.originalBookingId, action.dto),
+    }).pipe(
       tap((response) => ctx.dispatch(new CarBookingActions.UpdateOriginalPricingSuccess(response))),
       catchError((error) => {
         ctx.dispatch(
@@ -532,6 +608,7 @@ export class CarBookingState {
       error: null,
     });
     this.notification.showSuccess('Original pricing updated successfully');
+    return this.reloadInBackground(ctx);
   }
 
   @Action(CarBookingActions.UpdateOriginalPricingFailure)
@@ -539,7 +616,8 @@ export class CarBookingState {
     ctx: StateContext<CarBookingStateModel>,
     action: CarBookingActions.UpdateOriginalPricingFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // Keep the list visible. An optimistic change is already reverted.
+    ctx.patchState({ loading: false });
     this.notification.showError(action.error || 'Failed to update original pricing');
   }
 

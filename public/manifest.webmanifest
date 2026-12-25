@@ -1,8 +1,8 @@
 {
-  "name": "Tour Booking Management",
-  "short_name": "BookingMgmt",
+  "name": "HUE Transfers",
+  "short_name": "HUE Transfers",
   "theme_color": "#1976d2",
-  "background_color": "#ffffff",
+  "background_color": "#d5dbe7",
   "display": "standalone",
   "scope": "./",
   "start_url": "./",

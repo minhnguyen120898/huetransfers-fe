@@ -16,7 +16,7 @@ import { SideSheetConfig } from './right-side-sheet.service';
   imports: [CommonModule, MatButtonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="h-full flex flex-col bg-white shadow-2xl">
+    <div class="sheet-surface h-full flex flex-col bg-white shadow-2xl">
       <!-- Header -->
       <div class="flex justify-between items-center p-4 border-b border-gray-200 flex-shrink-0">
         <h3 class="text-xl font-semibold m-0">{{ config?.title }}</h3>
@@ -50,6 +50,24 @@ import { SideSheetConfig } from './right-side-sheet.service';
         }
         to {
           transform: translateX(0);
+        }
+      }
+
+      /* Mobile: the sheet rises from the bottom as glass */
+      @media (max-width: 1023px) {
+        :host {
+          animation: lg-sheet-in 560ms var(--lg-spring-soft) both;
+        }
+
+        .sheet-surface {
+          margin-bottom: -48px;
+          padding-bottom: calc(var(--lg-safe-bottom) + 48px);
+          border-radius: var(--lg-radius-sheet) var(--lg-radius-sheet) 0 0;
+          border: 1px solid var(--lg-glass-edge);
+          border-bottom: 0;
+          background: var(--lg-glass-fill-strong);
+          -webkit-backdrop-filter: var(--lg-glass-filter-strong);
+          backdrop-filter: var(--lg-glass-filter-strong);
         }
       }
     `,

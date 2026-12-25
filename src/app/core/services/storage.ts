@@ -5,6 +5,7 @@ import { Injectable } from '@angular/core';
 })
 export class StorageService {
   private readonly SELECTED_TOUR_KEY = 'selectedTourId';
+  private readonly INSTALL_BANNER_DISMISSED_KEY = 'installBannerDismissedAt';
 
   getSelectedTourId(): string | null {
     try {
@@ -32,6 +33,25 @@ export class StorageService {
       localStorage.removeItem(this.SELECTED_TOUR_KEY);
     } catch (error) {
       console.error('Error clearing localStorage:', error);
+    }
+  }
+
+  /** Time (ms since epoch) when the user closed the install banner, or null. */
+  getInstallBannerDismissedAt(): number | null {
+    try {
+      const value = Number(localStorage.getItem(this.INSTALL_BANNER_DISMISSED_KEY));
+      return Number.isFinite(value) && value > 0 ? value : null;
+    } catch (error) {
+      console.error('Error reading from localStorage:', error);
+      return null;
+    }
+  }
+
+  setInstallBannerDismissedAt(time: number): void {
+    try {
+      localStorage.setItem(this.INSTALL_BANNER_DISMISSED_KEY, String(time));
+    } catch (error) {
+      console.error('Error writing to localStorage:', error);
     }
   }
 }

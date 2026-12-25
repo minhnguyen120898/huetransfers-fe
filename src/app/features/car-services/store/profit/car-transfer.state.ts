@@ -41,12 +41,25 @@ export class CarTransferState {
     return state.lastQueryParams;
   }
 
-  @Action(CarTransferActions.LoadCarTransfers)
+  @Action(CarTransferActions.LoadCarTransfers, { cancelUncompleted: true })
   loadCarTransfers(
     ctx: StateContext<CarTransferStateModel>,
     action: CarTransferActions.LoadCarTransfers,
   ) {
-    ctx.patchState({ loading: true, error: null, lastQueryParams: action.params });
+    const { transfers, meta, lastQueryParams } = ctx.getState();
+    const sameMonth =
+      lastQueryParams?.year === action.params.year &&
+      lastQueryParams?.month === action.params.month;
+    // Same rule as the profit summary above this list.
+    // Same month (refresh, other page): the old rows stay on screen.
+    // Another month: never show the rows of the wrong month.
+    ctx.patchState({
+      transfers: sameMonth ? transfers : [],
+      meta: sameMonth ? meta : null,
+      loading: true,
+      error: null,
+      lastQueryParams: action.params,
+    });
     return this.carProfitService.getCarTransfers(action.params).pipe(
       tap((response) => {
         ctx.dispatch(new CarTransferActions.LoadCarTransfersSuccess(response.data, response.meta));

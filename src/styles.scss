@@ -1,6 +1,7 @@
 // Import Material theme FIRST (before Tailwind)
 @use './styles/custom-theme.scss';
 @use './styles/components/index.scss';
+@use './styles/mobile/index.scss' as mobile;
 
 // Then import Tailwind (so it doesn't override Material styles)
 @use 'tailwindcss';

@@ -4,7 +4,7 @@ import {
   provideZonelessChangeDetection,
   isDevMode,
 } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withPreloading } from '@angular/router';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { provideStore } from '@ngxs/store';
@@ -30,12 +30,14 @@ import { MonthFilterState } from '@core/store/month-filter';
 import { UserManagementState } from '@features/users/store/user-management.state';
 import { vi } from 'date-fns/locale';
 import { provideServiceWorker } from '@angular/service-worker';
+import { IdlePreloadingStrategy } from '@core/routing';
+import { provideDialogMotion } from '@core/config/dialog-motion.config';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
-    provideRouter(routes),
+    provideRouter(routes, withPreloading(IdlePreloadingStrategy)),
     provideAnimationsAsync(),
     provideHttpClient(
       withInterceptors([
@@ -47,6 +49,7 @@ export const appConfig: ApplicationConfig = {
     ),
     provideDateFnsAdapter(),
     { provide: MAT_DATE_LOCALE, useValue: vi },
+    provideDialogMotion(),
     provideStore(
       [
         AuthState,

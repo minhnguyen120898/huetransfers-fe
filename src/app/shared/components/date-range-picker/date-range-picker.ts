@@ -3,6 +3,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatInputModule } from '@angular/material/input';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { PickerTapDirective } from '@shared/directives/picker-tap.directive';
 
 export interface DateRange {
   start: Date | null;
@@ -11,7 +12,13 @@ export interface DateRange {
 
 @Component({
   selector: 'app-date-range-picker',
-  imports: [MatFormFieldModule, MatDatepickerModule, MatInputModule, ReactiveFormsModule],
+  imports: [
+    MatFormFieldModule,
+    MatDatepickerModule,
+    MatInputModule,
+    ReactiveFormsModule,
+    PickerTapDirective,
+  ],
   templateUrl: './date-range-picker.html',
   styles: ``,
   changeDetection: ChangeDetectionStrategy.OnPush,
