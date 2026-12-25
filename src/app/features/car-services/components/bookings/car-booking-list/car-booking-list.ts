@@ -243,9 +243,8 @@ export class CarBookingList implements OnInit, CarBookingActionHandlers {
       });
       dialogRef.afterClosed().subscribe((dto: UpdateCarOriginalPricingDto | null) => {
         if (dto) {
-          this.store
-            .dispatch(new CarBookingActions.UpdateOriginalPricing(booking.id, dto))
-            .subscribe(() => this.dataSource.refresh());
+          // The state syncs the list in the background after success.
+          this.store.dispatch(new CarBookingActions.UpdateOriginalPricing(booking.id, dto));
         }
       });
       return;
@@ -300,9 +299,8 @@ export class CarBookingList implements OnInit, CarBookingActionHandlers {
 
     dialogRef.afterClosed().subscribe((dto: TransferCarBookingDto | null) => {
       if (dto) {
-        this.store
-          .dispatch(new CarBookingActions.TransferCarBooking(booking.id, dto))
-          .subscribe(() => this.dataSource.refresh());
+        // The state syncs the list in the background after success.
+        this.store.dispatch(new CarBookingActions.TransferCarBooking(booking.id, dto));
       }
     });
   }
@@ -316,15 +314,15 @@ export class CarBookingList implements OnInit, CarBookingActionHandlers {
 
     dialogRef.afterClosed().subscribe((dto: UpdateCarBookingTransferPricingDto | null) => {
       if (dto) {
-        this.store
-          .dispatch(new CarBookingActions.UpdateTransferPricing(booking.id, dto))
-          .subscribe(() => this.dataSource.refresh());
+        // The state syncs the list in the background after success.
+        this.store.dispatch(new CarBookingActions.UpdateTransferPricing(booking.id, dto));
       }
     });
   }
 
+  isTransferred = (booking: CarBooking): boolean => booking.status === CarBookingStatus.TRANSFERRED;
+
   getRowClass = (booking: CarBooking): string => {
-    if (booking.status === CarBookingStatus.TRANSFERRED) return 'booking-pending-confirmed';
-    return '';
+    return this.isTransferred(booking) ? 'booking-pending-confirmed' : '';
   };
 }

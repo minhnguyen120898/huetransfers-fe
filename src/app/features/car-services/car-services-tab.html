@@ -1,9 +1,11 @@
-<mat-card class="card-sm">
+<mat-card class="card-sm lg-bare">
   <mat-card-content>
     <mat-tab-group mat-stretch-tabs="false" mat-align-tabs="start">
       <mat-tab>
         <ng-template mat-tab-label>
-          <span>Car Bookings</span>
+          <!-- Four tabs fit on a phone with the short label. -->
+          <span class="md:hidden">Bookings</span>
+          <span class="hidden md:inline">Car Bookings</span>
         </ng-template>
         <ng-template matTabContent>
           <app-car-booking-list class="block mt-4" />
@@ -21,7 +23,9 @@
 
       <mat-tab>
         <ng-template mat-tab-label>
-          <span>Car Booking Debt</span>
+          <!-- Four tabs fit on a phone with the short label. -->
+          <span class="md:hidden">Debt</span>
+          <span class="hidden md:inline">Car Booking Debt</span>
         </ng-template>
         <ng-template matTabContent>
           <app-car-booking-debt-list class="block mt-4" />

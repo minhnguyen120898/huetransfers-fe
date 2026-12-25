@@ -1,0 +1,155 @@
+// Keyframes and motion utilities. Names start with `lg-`.
+@use './tokens' as *;
+
+@keyframes lg-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lg-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+// Page content: a new routed page rises into place.
+// Only opacity and transform: a blur on a full page redraws it on each frame.
+@keyframes lg-page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--lg-page-dx, 0), var(--lg-page-dy, 16px), 0) scale(0.985);
+  }
+}
+
+// List cards: staggered by --lg-i.
+@keyframes lg-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.97);
+  }
+}
+
+// Optimistic delete: the card folds away, the list closes the gap.
+@keyframes lg-card-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    max-height: 420px;
+  }
+  45% {
+    opacity: 0;
+    transform: scale(0.94);
+    max-height: 420px;
+    margin-bottom: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.94);
+    max-height: 0;
+    margin-bottom: -12px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
+
+@keyframes lg-collapse-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes lg-collapse-out {
+  to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes lg-sheet-in {
+  from {
+    transform: translate3d(0, 104%, 0);
+  }
+}
+
+@keyframes lg-sheet-out {
+  to {
+    transform: translate3d(0, 104%, 0);
+  }
+}
+
+@keyframes lg-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+@keyframes lg-drop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -140%, 0) scale(0.9);
+  }
+}
+
+// Tab lens squashes while it travels, like a drop of liquid.
+@keyframes lg-lens-travel {
+  0% {
+    transform: scale(1, 1);
+  }
+  35% {
+    transform: scale(1.28, 0.84);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes lg-icon-bounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-5px) scale(1.14);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes lg-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+// Entity that waits for the server (optimistic create).
+@keyframes lg-pending {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes lg-sync-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+
+// People who ask for less motion get instant state changes and no drift.
+// Progress indicators keep their animation: a frozen spinner looks like a hang.
+@media (prefers-reduced-motion: reduce) and #{$mobile} {
+  *:not(.mat-mdc-progress-spinner, .mat-mdc-progress-spinner *, .mat-mdc-progress-bar *),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

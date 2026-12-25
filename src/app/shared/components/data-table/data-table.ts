@@ -1,4 +1,5 @@
 import {
+  AnimationCallbackEvent,
   Component,
   Input,
   Output,
@@ -31,6 +32,10 @@ import { ErrorState } from '@shared/components/error-state/error-state';
 import { EmptyState } from '@shared/components/empty-state/empty-state';
 import { TooltipIfTruncatedDirective } from '@shared/directives';
 import { formatDate, DateFormat } from '@core/config/date.config';
+import { isEntitySaving, isOptimisticId, stableEntityKey } from '@core/store/optimistic';
+
+/** A little longer than the lg-card-out animation (see styles/mobile/_surfaces.scss) */
+const CARD_LEAVE_TIMEOUT_MS = 600;
 
 /**
  * Generic DataTable Component using Angular Material Table
@@ -79,6 +84,8 @@ export class DataTable<T> implements OnInit {
 
   /** Function to determine row CSS classes based on row data */
   @Input() rowClass?: (row: T) => string;
+  /** Mobile cards: true draws an amber bar on the card. Use it only when the bar has a meaning. */
+  @Input() rowAccent?: (row: T) => boolean;
 
   /** Enable row selection */
   @Input() selectable = false;
@@ -441,10 +448,24 @@ export class DataTable<T> implements OnInit {
   }
 
   /**
-   * Check if action is disabled for row
+   * Check if action is disabled for row.
+   * A row that waits for the server has no actions (see `isRowPending`).
    */
   isActionDisabled(action: TableAction<T>, row: T): boolean {
+    if (this.isRowPending(row)) {
+      return true;
+    }
     return action.disabled ? action.disabled(row) : false;
+  }
+
+  /**
+   * True while the row waits for the server: an optimistic create (the row only
+   * exists on this device) or a save in flight. Its actions are off until the
+   * server answers, so that the user cannot start a second save on it.
+   */
+  isRowPending(row: T): boolean {
+    const id = (row as Record<string, unknown>)['id'];
+    return isOptimisticId(id) || isEntitySaving(id);
   }
 
   /**
@@ -578,10 +599,54 @@ export class DataTable<T> implements OnInit {
    */
   trackByFn = (index: number, row: T): unknown => {
     const rowWithId = row as Record<string, unknown>;
-    return rowWithId['id'] || index;
+    // A row that was created optimistically keeps its key when the server id arrives.
+    return stableEntityKey(rowWithId['id']) || index;
   };
 
   // ===== Mobile Card View Methods =====
+
+  /** Cards that leave the list in the current change detection pass */
+  private leavingCards: AnimationCallbackEvent[] = [];
+
+  /**
+   * Leave animation for a mobile card.
+   * One card that leaves (for example an optimistic delete) folds away.
+   * When many cards leave together (new page, new filter), they go at once:
+   * a list that animates out while the next one animates in is hard to read.
+   */
+  onCardLeave(event: AnimationCallbackEvent): void {
+    this.leavingCards.push(event);
+    if (this.leavingCards.length > 1) {
+      return;
+    }
+
+    queueMicrotask(() => {
+      const leaving = this.leavingCards;
+      this.leavingCards = [];
+
+      if (leaving.length !== 1) {
+        leaving.forEach((card) => card.animationComplete());
+        return;
+      }
+
+      const [{ target, animationComplete }] = leaving;
+      let finished = false;
+      const finish = () => {
+        if (!finished) {
+          finished = true;
+          animationComplete();
+        }
+      };
+
+      target.classList.add('lg-card-out');
+      target.addEventListener('animationend', finish, { once: true });
+      // Safety net: remove the card even if the animation does not run (reduced motion, hidden tab).
+      setTimeout(finish, CARD_LEAVE_TIMEOUT_MS);
+    });
+  }
+
+  /** Placeholder cards for the first load */
+  readonly skeletonRows = [0, 1, 2, 3, 4];
 
   /** Track expanded state for each row by index */
   private readonly expandedRows = signal<Set<number>>(new Set());
@@ -621,6 +686,27 @@ export class DataTable<T> implements OnInit {
       return allColumns;
     }
     return allColumns.slice(0, this.mobileCollapsedColumns);
+  }
+
+  /**
+   * Columns that a mobile card always shows
+   */
+  getMobileCardPrimaryColumns(): TableColumn<T>[] {
+    return this.getMobileCardColumns().slice(0, this.mobileCollapsedColumns);
+  }
+
+  /**
+   * Columns that a mobile card shows after "Show more"
+   */
+  getMobileCardExtraColumns(): TableColumn<T>[] {
+    return this.getMobileCardColumns().slice(this.mobileCollapsedColumns);
+  }
+
+  /**
+   * True when the feature marks this row on mobile (for example a transferred booking)
+   */
+  hasRowAccent(row: T): boolean {
+    return this.rowAccent?.(row) ?? false;
   }
 
   /**

@@ -1,0 +1,141 @@
+<div class="lg-shell">
+  <header class="lg-header" [class.is-scrolled]="scrolled()" [class.is-condensed]="condensed()">
+    <div class="lg-header__bar">
+      <h1 class="lg-header__title">
+        @for (text of [title()]; track text) {
+          <span>{{ text }}</span>
+        }
+      </h1>
+      <button
+        type="button"
+        class="lg-avatar"
+        aria-label="Open menu and account"
+        aria-haspopup="dialog"
+        (click)="openMore()"
+      >
+        <app-brand-mark />
+      </button>
+    </div>
+
+    <div class="lg-header__context" [attr.inert]="condensed() ? '' : null">
+      <div class="lg-header__context-inner">
+        <app-month-picker />
+      </div>
+    </div>
+  </header>
+
+  <main
+    #content
+    class="lg-content"
+    [class.is-navigating]="navigating()"
+    [attr.aria-busy]="navigating()"
+    [attr.data-dir]="direction()"
+    (scroll)="onScroll()"
+  >
+    <!-- The routed page. The main layout projects it here. -->
+    <ng-content />
+  </main>
+
+  <nav
+    class="lg-tabbar"
+    aria-label="Main"
+    [style.--lg-tab-count]="tabCount()"
+    [style.--lg-tab-index]="activeIndex()"
+  >
+    <span class="lg-tabbar__lens" aria-hidden="true">
+      <!-- A new element for each index restarts the squash animation. -->
+      @for (index of [activeIndex()]; track index) {
+        <i></i>
+      }
+    </span>
+
+    @for (tab of tabs(); track tab.route; let i = $index) {
+      <a
+        class="lg-tab"
+        [routerLink]="tab.route"
+        [class.is-active]="i === activeIndex()"
+        [attr.aria-current]="i === activeIndex() ? 'page' : null"
+        (click)="onTabPress(tab.route)"
+      >
+        <mat-icon fontSet="material-icons-outlined" aria-hidden="true">{{ tab.icon }}</mat-icon>
+        <span>{{ tab.shortLabel }}</span>
+      </a>
+    }
+
+    <button
+      type="button"
+      class="lg-tab"
+      [class.is-active]="activeIndex() === tabs().length"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="moreOpen()"
+      (click)="toggleMore()"
+    >
+      <mat-icon aria-hidden="true">more_horiz</mat-icon>
+      <span>More</span>
+    </button>
+  </nav>
+
+  @if (moreOpen()) {
+    <div
+      class="lg-scrim"
+      animate.enter="lg-scrim-in"
+      animate.leave="lg-scrim-out"
+      (click)="closeMore()"
+    ></div>
+
+    <section
+      #sheet
+      class="lg-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Menu and account"
+      tabindex="-1"
+      animate.enter="lg-sheet-in"
+      animate.leave="lg-sheet-out"
+    >
+      <div
+        class="lg-sheet__handle"
+        appSheetDrag
+        [sheetDragTarget]="sheet"
+        (sheetDismiss)="closeMore()"
+      >
+        <div class="lg-grabber"></div>
+      </div>
+
+      <div class="lg-account">
+        <span class="lg-avatar" aria-hidden="true"><app-brand-mark /></span>
+        <div class="min-w-0">
+          <div class="lg-account__name">{{ userName() }}</div>
+          <div class="lg-account__email">{{ userEmail() }}</div>
+        </div>
+      </div>
+
+      <ul class="lg-more-grid">
+        @for (item of moreItems(); track item.route; let i = $index) {
+          <li>
+            <a
+              class="lg-more-tile"
+              [routerLink]="item.route"
+              [class.is-active]="item.route === currentPath()"
+              [attr.aria-current]="item.route === currentPath() ? 'page' : null"
+              [style.--lg-i]="i"
+              (click)="closeMore()"
+            >
+              <mat-icon fontSet="material-icons-outlined" aria-hidden="true">{{
+                item.icon
+              }}</mat-icon>
+              <span>{{ item.shortLabel }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+
+      <app-install-banner />
+
+      <button type="button" class="lg-sheet__logout" (click)="logout()">
+        <mat-icon aria-hidden="true">logout</mat-icon>
+        Log out
+      </button>
+    </section>
+  }
+</div>

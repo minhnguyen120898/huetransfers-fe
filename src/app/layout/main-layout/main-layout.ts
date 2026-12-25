@@ -1,14 +1,11 @@
 import {
-  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   computed,
-  DestroyRef,
   inject,
   input,
   OnInit,
   signal,
-  ViewChild,
 } from '@angular/core';
 import { MenuItem } from './menu-item/menu-item';
 import { MatButtonModule } from '@angular/material/button';
@@ -17,13 +14,15 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatListModule } from '@angular/material/list';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { CommonModule } from '@angular/common';
-import { MatDrawerMode, MatSidenav, MatSidenavModule } from '@angular/material/sidenav';
+import { MatSidenavModule } from '@angular/material/sidenav';
 import { MenuItemProps } from './menu-item/menu-item.model';
 import { filter } from 'rxjs';
 import { BreakpointObserver } from '@angular/cdk/layout';
+import { CdkPortalOutlet, DomPortal } from '@angular/cdk/portal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Navbar } from './navbar/navbar';
-import { Sidebar } from './sidebar/sidebar';
+import { MobileShell } from '../mobile-shell/mobile-shell';
+import { MOBILE_QUERY } from '@core/config/breakpoints';
 
 @Component({
   selector: 'app-main-layout',
@@ -37,34 +36,33 @@ import { Sidebar } from './sidebar/sidebar';
     MatButtonModule,
     MenuItem,
     Navbar,
-    Sidebar,
+    MobileShell,
+    CdkPortalOutlet,
   ],
   templateUrl: './main-layout.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MainLayout implements OnInit, AfterViewInit {
-  @ViewChild('sidenav') sidenav!: MatSidenav;
+export class MainLayout implements OnInit {
   public readonly navigationItems = input<MenuItemProps[]>([]);
 
   private readonly breakpointObserver = inject(BreakpointObserver);
   private readonly router = inject(Router);
-  private readonly destroyRef = inject(DestroyRef);
 
   public readonly currentUrl = signal(this.router.url);
-  public readonly isSmallScreen = signal(false);
+  // Read the width synchronously, so that a phone never renders the desktop layout first.
+  public readonly isSmallScreen = signal(this.breakpointObserver.isMatched(MOBILE_QUERY));
   public readonly isCollapsed = signal(false);
   public readonly menuExpansionState = signal<Record<string, boolean>>({});
 
-  public readonly sidenavMode = computed<MatDrawerMode>(() =>
-    this.isSmallScreen() ? 'over' : 'side',
-  );
+  public readonly sidenavWidth = computed(() => (this.isCollapsed() ? '64px' : '256px'));
 
-  public readonly sidenavWidth = computed(() => {
-    if (this.isSmallScreen()) {
-      return this.isCollapsed() ? '64px' : '320px';
-    }
-    return this.isCollapsed() ? '64px' : '256px';
-  });
+  private portal?: DomPortal<HTMLElement>;
+
+  /** Portal for the element that holds the router outlet. One instance for both layouts. */
+  protected pagePortal(page: HTMLElement): DomPortal<HTMLElement> {
+    this.portal ??= new DomPortal(page);
+    return this.portal;
+  }
 
   public readonly sidenavClass = computed(() => {
     const baseClasses = 'sidenav-container transition-all duration-300 ease-in-out';
@@ -81,31 +79,21 @@ export class MainLayout implements OnInit, AfterViewInit {
         this.currentUrl.set(this.router.url);
         this.expandActiveMenuItems();
       });
+
+    this.breakpointObserver
+      .observe([MOBILE_QUERY])
+      .pipe(takeUntilDestroyed())
+      .subscribe((result) => {
+        this.isSmallScreen.set(result.matches);
+        if (result.matches) {
+          this.isCollapsed.set(false);
+        }
+      });
   }
 
   public ngOnInit() {
     // Expand active menu items on initial load (after inputs are set)
     this.expandActiveMenuItems();
-  }
-
-  public ngAfterViewInit() {
-    this.breakpointObserver
-      .observe(['(max-width: 1023px)'])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((result) => {
-        if (result.matches) {
-          this.isSmallScreen.set(true);
-          this.isCollapsed.set(false);
-          this.sidenav.close();
-        } else {
-          this.isSmallScreen.set(false);
-          this.sidenav.open();
-        }
-      });
-  }
-
-  public toggleSidenav() {
-    this.sidenav.toggle();
   }
 
   public toggleCollapse() {
@@ -115,12 +103,6 @@ export class MainLayout implements OnInit, AfterViewInit {
       if (this.isCollapsed()) {
         this.collapseAllMenuItems();
       }
-    }
-  }
-
-  public closeSidenav() {
-    if (this.sidenavMode() === 'over') {
-      this.sidenav.close();
     }
   }
 
@@ -141,7 +123,6 @@ export class MainLayout implements OnInit, AfterViewInit {
   public navigateToRoute(item: MenuItemProps) {
     if (item.route) {
       this.router.navigate([item.route]);
-      this.closeSidenav();
     }
   }
 

@@ -2,7 +2,7 @@
   <ng-container actions>
     <form [formGroup]="filtersForm" class="flex flex-wrap gap-3 items-end justify-end w-full">
       <!-- Status filter -->
-      <div class="hidden md:block">
+      <div class="lg-filters md:block">
         <mat-form-field
           class="w-[45%] sm:w-36 form-field-sm"
           subscriptSizing="dynamic"
@@ -20,7 +20,7 @@
       </div>
 
       <!-- Payment status filter -->
-      <div class="hidden md:block">
+      <div class="lg-filters md:block">
         <mat-form-field
           class="w-[45%] sm:w-36 form-field-sm"
           subscriptSizing="dynamic"
@@ -41,14 +41,14 @@
 
       <!-- Date range filter -->
       <app-date-range-picker
-        class="w-full md:max-w-70 flex-shrink-0"
+        class="lg-toolbar-date w-full md:max-w-70 flex-shrink-0"
         label="Service Date"
         [defaultValue]="defaultDateRange()"
         (dateRangeChange)="onDateRangeChange($event)"
       />
 
-      <!-- Search -->
-      <div class="flex-1 md:max-w-64">
+      <!-- Search. On phones it folds away with the filters. -->
+      <div class="lg-filters flex-1 md:max-w-64">
         <app-search-bar placeholder="Search bookings..." (searchChange)="onSearchChange($event)" />
       </div>
 
@@ -66,6 +66,7 @@
       [columns]="columns"
       [actions]="actions"
       [rowClass]="getRowClass"
+      [rowAccent]="isTransferred"
       [stickyActions]="true"
       [stickyHeader]="true"
       [paginated]="true"

@@ -1,5 +1,6 @@
 import { PaginationMeta } from '@core/models/api.model';
 import { User } from '@core/models';
+import type { UserQueryParams } from '../models/user-management.model';
 
 export interface UserManagementStateModel {
   users: User[];
@@ -7,6 +8,8 @@ export interface UserManagementStateModel {
   loading: boolean;
   submitting: boolean;
   error: string | null;
+  /** Query of the list on screen. A reload after a mutation uses it again. */
+  lastQueryParams: UserQueryParams | null;
 }
 
 export const userManagementStateDefaults: UserManagementStateModel = {
@@ -15,4 +18,5 @@ export const userManagementStateDefaults: UserManagementStateModel = {
   loading: false,
   submitting: false,
   error: null,
+  lastQueryParams: null,
 };

@@ -1,0 +1,624 @@
+// Content surfaces on mobile: list cards, skeletons, toolbars and page blocks.
+// Content uses "frost" (no backdrop filter). Real glass is for the floating chrome.
+@use './tokens' as *;
+
+@media #{$mobile} {
+  // ----- Generic helpers -----
+  .lg-glass {
+    border: 1px solid var(--lg-glass-edge);
+    background: var(--lg-glass-fill);
+    -webkit-backdrop-filter: var(--lg-glass-filter);
+    backdrop-filter: var(--lg-glass-filter);
+    box-shadow: var(--lg-glass-shadow);
+  }
+
+  .lg-frost {
+    border: 1px solid var(--lg-card-edge);
+    background: var(--lg-frost-fill);
+    box-shadow: var(--lg-frost-shadow);
+  }
+
+  // ----- Page blocks inside the shell -----
+  .lg-content {
+    // Every Material card becomes a frost surface.
+    .mat-mdc-card {
+      border: 1px solid var(--lg-card-edge);
+      border-radius: var(--lg-radius-card);
+      background: var(--lg-frost-fill);
+      box-shadow: var(--lg-frost-shadow);
+      color: var(--lg-ink);
+    }
+
+    // Layout-only cards (tab pages, table wrappers) do not draw a surface.
+    .mat-mdc-card.lg-bare {
+      border: 0;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+      overflow: visible;
+
+      > .mat-mdc-card-content {
+        padding: 0;
+      }
+    }
+
+    // Stat tiles and info rows inside cards: soft tinted glass, not flat grey.
+    .mat-mdc-card .bg-gray-50 {
+      background-color: rgba(19, 26, 58, 0.045);
+    }
+
+    .mat-mdc-card .rounded-lg {
+      border-radius: 16px;
+    }
+
+    // Money and counts line up in columns.
+    .font-bold,
+    .font-semibold {
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  // ----- Table card: toolbar above a list -----
+  .lg-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+
+    // The layout wrapper and the feature form give their children to the toolbar row.
+    .lg-toolbar__row,
+    form {
+      display: contents;
+    }
+
+    app-table-header-actions {
+      display: contents;
+    }
+
+    // Search grows. Fixed max widths from the desktop layout do not apply.
+    form > div:has(app-search-bar) {
+      flex: 1 1 120px;
+      min-width: 0;
+      max-width: none;
+    }
+
+    form > .mat-mdc-form-field {
+      flex: 1 1 100%;
+      max-width: none;
+    }
+  }
+
+  .lg-toolbar__title {
+    flex: 1 1 100%;
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--lg-ink);
+  }
+
+  // Filter toggle (phones). The filters open as an extra toolbar row.
+  .lg-filter-toggle {
+    order: 1;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1px solid var(--lg-card-edge);
+    background: var(--lg-frost-fill);
+    box-shadow: var(--lg-frost-shadow);
+    color: var(--lg-ink-soft);
+    cursor: pointer;
+    transition:
+      transform var(--lg-dur) var(--lg-spring),
+      color 200ms,
+      background-color 200ms;
+
+    &:active {
+      transform: scale(0.88);
+      transition-duration: 90ms;
+    }
+
+    // A search term is active behind the closed fold.
+    &.has-term {
+      position: relative;
+      color: var(--lg-indigo);
+
+      &::after {
+        content: '';
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--lg-indigo);
+        box-shadow: 0 0 0 2px #fff;
+      }
+    }
+
+    &[aria-expanded='true'] {
+      color: #fff;
+      background: var(--lg-indigo);
+      border-color: var(--lg-indigo);
+      // The frost shadow has a white inner line. It shows as a ring on indigo.
+      box-shadow: var(--lg-indigo-shadow);
+    }
+  }
+
+  .lg-toolbar form > button {
+    order: 2;
+    flex-shrink: 0;
+    --mat-button-filled-horizontal-padding: 16px;
+    --mat-button-filled-icon-spacing: 4px;
+  }
+
+  // ----- List cards (data table, mobile mode) -----
+  .lg-cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 12px;
+    transition: opacity 240ms var(--lg-ease-out);
+
+    // New data is loading. The old rows stay on screen.
+    &.is-refreshing {
+      opacity: 0.55;
+      pointer-events: none;
+      // A quick reload does not flicker.
+      transition-delay: 200ms;
+    }
+  }
+
+  .lg-card {
+    position: relative;
+    min-width: 0;
+    padding: 14px 16px 6px;
+    overflow: hidden;
+    border-radius: var(--lg-radius-card);
+    border: 1px solid var(--lg-card-edge);
+    background: var(--lg-frost-fill);
+    box-shadow: var(--lg-frost-shadow);
+    color: var(--lg-ink);
+    transition: transform var(--lg-dur) var(--lg-spring);
+
+    // Press feedback. Not when the finger is on a control inside the card.
+    &:active:not(:has(button:active, a:active, .mat-mdc-slide-toggle:active)) {
+      transform: scale(0.975);
+      transition-duration: 90ms;
+    }
+
+    &.lg-card-in {
+      animation: lg-card-in var(--lg-dur) var(--lg-spring-soft) both;
+      animation-delay: calc(min(var(--lg-i, 0), 6) * 24ms);
+    }
+
+    &.lg-card-out {
+      animation: lg-card-out 460ms var(--lg-ease-out) forwards;
+      pointer-events: none;
+    }
+
+    // Created on this device, not confirmed by the server yet.
+    // Not while the card leaves: the leave animation must end.
+    &.is-pending:not(.lg-card-out) {
+      animation: lg-pending 1.3s ease-in-out infinite;
+
+      .lg-card__actions {
+        visibility: hidden;
+      }
+    }
+  }
+
+  // Rows that the feature marks (`rowAccent`, for example a transferred car booking).
+  .lg-card--accent::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--lg-lantern);
+  }
+
+  .lg-card__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+  }
+
+  .lg-card__index {
+    flex-shrink: 0;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--lg-radius-pill);
+    background: rgba(19, 26, 58, 0.06);
+    color: var(--lg-ink-soft);
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lg-card__title {
+    flex: 1;
+    min-width: 0;
+    font-size: 16.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--lg-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .lg-card__trail {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lg-card__saving {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--lg-indigo);
+  }
+
+  .lg-card__body {
+    margin: 10px 0 0;
+  }
+
+  .lg-card__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 8px 0;
+    border-top: 1px solid var(--lg-hairline);
+
+    dt {
+      flex-shrink: 0;
+      max-width: 45%;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--lg-ink-soft);
+    }
+
+    dd {
+      margin: 0;
+      min-width: 0;
+      text-align: right;
+      font-size: 14.5px;
+      font-weight: 600;
+      color: var(--lg-ink);
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+
+      // Cell templates from the desktop table align to the right here.
+      > * {
+        justify-content: flex-end;
+      }
+
+      .flex-col {
+        align-items: flex-end;
+      }
+    }
+  }
+
+  // Extra fields open with a height animation (grid rows 0fr -> 1fr).
+  .lg-collapse {
+    display: grid;
+    grid-template-rows: 1fr;
+
+    > div {
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    &.lg-collapse-in {
+      animation: lg-collapse-in var(--lg-dur) var(--lg-spring-soft) both;
+    }
+
+    &.lg-collapse-out {
+      animation: lg-collapse-out 240ms var(--lg-ease-out) both;
+    }
+  }
+
+  .lg-card__foot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    border-top: 1px solid var(--lg-hairline);
+  }
+
+  .lg-card__more {
+    height: 36px;
+    margin-left: -8px;
+    padding: 0 10px 0 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border: 0;
+    border-radius: var(--lg-radius-pill);
+    background: none;
+    color: var(--lg-indigo);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+
+    .mat-icon {
+      width: 20px;
+      height: 20px;
+      font-size: 20px;
+      transition: transform var(--lg-dur) var(--lg-spring);
+    }
+
+    &[aria-expanded='true'] .mat-icon {
+      transform: rotate(180deg);
+    }
+
+    &:active {
+      background: rgba(66, 102, 233, 0.1);
+    }
+  }
+
+  .lg-card__actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-right: -8px;
+
+    .mat-mdc-icon-button {
+      --mat-icon-button-state-layer-size: 44px;
+      width: 44px;
+      height: 44px;
+      padding: 10px;
+      color: var(--lg-ink-soft);
+    }
+  }
+
+  // ----- Skeleton -----
+  .lg-skeleton {
+    padding: 16px;
+    display: grid;
+    gap: 12px;
+    border-radius: var(--lg-radius-card);
+    border: 1px solid var(--lg-card-edge);
+    background: var(--lg-frost-fill);
+    box-shadow: var(--lg-frost-shadow);
+    animation: lg-card-in var(--lg-dur-slow) var(--lg-spring-soft) both;
+    animation-delay: calc(var(--lg-i, 0) * 60ms);
+
+    i {
+      display: block;
+      height: 12px;
+      border-radius: var(--lg-radius-pill);
+      background: linear-gradient(
+        90deg,
+        rgba(19, 26, 58, 0.07) 25%,
+        rgba(19, 26, 58, 0.14) 37%,
+        rgba(19, 26, 58, 0.07) 63%
+      );
+      background-size: 200% 100%;
+      animation: lg-shimmer 1.4s linear infinite;
+    }
+
+    i:nth-child(1) {
+      width: 58%;
+      height: 16px;
+    }
+
+    i:nth-child(2) {
+      width: 92%;
+    }
+
+    i:nth-child(3) {
+      width: 74%;
+    }
+  }
+
+  // ----- Empty and error states -----
+  .lg-content app-empty-state,
+  .lg-content app-error-state {
+    border-radius: var(--lg-radius-card);
+    border: 1px solid var(--lg-card-edge);
+    background: var(--lg-frost-fill);
+    box-shadow: var(--lg-frost-shadow);
+    animation: lg-card-in var(--lg-dur-slow) var(--lg-spring-soft) both;
+
+    .mat-icon.icon-3xl {
+      color: var(--lg-indigo);
+    }
+  }
+
+  // ----- Pager -----
+  .lg-pager {
+    margin-top: 2px;
+    padding: 2px 6px;
+    border-radius: var(--lg-radius-pill);
+    border: 1px solid var(--lg-card-edge);
+    background: var(--lg-frost-fill);
+    box-shadow: var(--lg-frost-shadow);
+
+    .mat-mdc-paginator {
+      background: none;
+      color: var(--lg-ink-soft);
+    }
+
+    .mat-mdc-paginator-container {
+      min-height: 44px;
+      padding: 0 4px;
+      justify-content: space-between;
+      flex-wrap: nowrap;
+    }
+
+    .mat-mdc-paginator-page-size-label,
+    .mat-mdc-paginator-navigation-first,
+    .mat-mdc-paginator-navigation-last {
+      display: none;
+    }
+
+    .mat-mdc-paginator-page-size {
+      margin: 0;
+    }
+
+    .mat-mdc-paginator-range-label {
+      margin: 0 8px 0 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  // ----- Sign-in pages -----
+  .lg-auth-card {
+    border: 1px solid var(--lg-glass-edge);
+    background: var(--lg-glass-fill-strong);
+    -webkit-backdrop-filter: var(--lg-glass-filter-strong);
+    backdrop-filter: var(--lg-glass-filter-strong);
+    box-shadow: var(--lg-glass-shadow);
+    animation: lg-card-in var(--lg-dur-slow) var(--lg-spring-soft) both;
+  }
+
+  .lg-auth-pattern {
+    display: none;
+  }
+}
+
+// Phones only: filters fold into the toolbar.
+@media #{$phone} {
+  .lg-filters {
+    display: none;
+    order: 3;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .lg-toolbar.is-filters-open .lg-filters {
+    display: block;
+    animation: lg-card-in var(--lg-dur) var(--lg-spring-soft) both;
+
+    .mat-mdc-form-field {
+      width: 100%;
+    }
+  }
+
+  // ----- Toolbar with a date range: [dates] [search] [add] on one row -----
+  // The list needs the height, so the date field is a compact pill, the search
+  // bar folds behind a button and the add button shows its icon only.
+  .lg-toolbar form > .lg-toolbar-date {
+    flex: 1 1 150px;
+    min-width: 0;
+    cursor: pointer;
+    // Both dates must fit on a 360px phone.
+    --mat-form-field-container-text-size: clamp(12px, 3.3vw, 14px);
+    --mat-form-field-container-height: 44px;
+    --mat-form-field-container-vertical-padding: 10px;
+    // Half the field height. Material derives the field padding from this token.
+    --mat-form-field-outlined-container-shape: 22px;
+
+    // Material insets the text by the corner radius. Both dates need that room.
+    .mdc-text-field--outlined {
+      padding-left: 16px !important;
+    }
+
+    // The calendar icon says what the pill is. The label stays for screen readers.
+    .mat-mdc-floating-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .mdc-notched-outline__notch {
+      width: 0 !important;
+      padding: 0 !important;
+    }
+
+    .mat-mdc-form-field-infix {
+      width: auto;
+      min-width: 0;
+      min-height: 44px;
+      padding-top: 10px !important;
+      padding-bottom: 10px !important;
+    }
+
+    // The type sits on the whole input, so Material measures the dates with it.
+    .mat-date-range-input {
+      font-weight: 600;
+      letter-spacing: 0;
+      font-variant-numeric: tabular-nums;
+      color: var(--lg-ink);
+    }
+
+    // A tap opens the calendar (PickerTapDirective). Nobody types a date here.
+    .mat-date-range-input-inner {
+      pointer-events: none;
+      font-weight: inherit;
+      letter-spacing: inherit;
+    }
+
+    .mat-mdc-form-field-icon-suffix {
+      padding: 0 2px 0 0;
+    }
+  }
+
+  // A search bar that folds with the filters has a row of its own, above the filters.
+  .lg-toolbar form > .lg-filters:has(app-search-bar) {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .lg-toolbar:has(.lg-filters app-search-bar) .lg-filters:not(:has(app-search-bar)) {
+    order: 4;
+  }
+
+  .lg-toolbar form > .lg-search-fold {
+    display: none;
+    order: 4;
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .lg-toolbar.is-search-open form > .lg-search-fold {
+    display: block;
+    animation: lg-card-in var(--lg-dur) var(--lg-spring-soft) both;
+  }
+
+  // Icon-only add button. The label stays for screen readers.
+  .lg-toolbar:has(.lg-toolbar-date) form > button {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+    --mat-button-filled-icon-spacing: 0px;
+    --mat-button-filled-icon-offset: 0px;
+
+    .mdc-button__label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .mat-icon {
+      margin: 0;
+    }
+  }
+}
+
+// Wider than a phone: no filter toggle, the filters are always visible.
+@media (min-width: 768px) {
+  .lg-filter-toggle {
+    display: none;
+  }
+}

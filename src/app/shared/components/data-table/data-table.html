@@ -1,169 +1,203 @@
-<!-- Loading State -->
-@if (dataSource.loading()) {
-  <app-loading-spinner [message]="loadingMessage" />
-}
+<!-- One cell value. The card head, body and extra rows all use it. -->
+<ng-template #mobileCell let-row let-column="column">
+  @if (column.cellTemplate) {
+    <ng-container
+      *ngTemplateOutlet="
+        column.cellTemplate;
+        context: { $implicit: row, value: getCellValue(row, column) }
+      "
+    />
+  } @else {
+    @switch (column.type) {
+      @case ('badge') {
+        @let badge = getBadgeConfig(getCellValue(row, column), column);
+        <mat-chip [class]="badge.class">{{ badge.label }}</mat-chip>
+      }
+      @case ('boolean') {
+        @let value = getCellValue(row, column);
+        <span [class]="value ? 'text-green-600' : 'text-gray-400'">
+          <mat-icon class="!text-sm">{{ value ? 'check_circle' : 'cancel' }}</mat-icon>
+        </span>
+      }
+      @case ('date') {
+        <span>{{ formatDateValue(getCellValue(row, column)) }}</span>
+      }
+      @default {
+        <span>{{ formatCellValue(getCellValue(row, column), row, column) }}</span>
+      }
+    }
+  }
+</ng-template>
 
-<!-- Error State -->
-@if (dataSource.hasError() && !dataSource.loading()) {
-  <app-error-state [title]="errorTitle" [message]="dataSource.error()!" (retry)="onRetry()" />
-}
+<ng-template #mobileRows let-row let-columns="columns">
+  @for (column of columns; track column.key) {
+    <div class="lg-card__row">
+      <dt>{{ column.header }}</dt>
+      <dd>
+        <ng-container *ngTemplateOutlet="mobileCell; context: { $implicit: row, column: column }" />
+      </dd>
+    </div>
+  }
+</ng-template>
 
-<!-- Empty State -->
-@if (dataSource.isEmpty() && !dataSource.loading() && !dataSource.hasError()) {
-  <app-empty-state
-    [icon]="emptyStateIcon"
-    [title]="emptyStateTitle"
-    [message]="emptyStateMessage"
-    [actionText]="emptyStateActionLabel"
-    [showAction]="!!emptyStateActionLabel"
-    (action)="onEmptyStateAction()"
-  />
-}
-
-<!-- Table with Data -->
-@if (dataSource.hasData() && !dataSource.loading() && !dataSource.hasError()) {
-  <!-- Mobile Card View -->
-  @if (isMobile() && mobileCardViewMode) {
-    <div class="space-y-3" [class]="stickyHeader ? tableMaxHeightClass + ' overflow-auto' : ''">
+@if (isMobile() && mobileCardViewMode) {
+  <!-- Mobile card view. Rows stay on screen while new data loads. -->
+  @if (dataSource.hasError() && !dataSource.loading()) {
+    <app-error-state [title]="errorTitle" [message]="dataSource.error()!" (retry)="onRetry()" />
+  } @else if (dataSource.hasData()) {
+    <ul
+      class="lg-cards"
+      [class.is-refreshing]="dataSource.loading()"
+      [attr.aria-busy]="dataSource.loading()"
+    >
       @for (row of dataSource.data(); track trackByFn($index, row); let i = $index) {
-        <div
-          class="bg-white shadow rounded-lg overflow-hidden border-l-4 {{
-            getRowClass(row, i) ? 'border-l-amber-400' : 'border-l-gray-300'
-          }}"
+        @let pending = isRowPending(row);
+        <li
+          class="lg-card"
+          [class.lg-card--accent]="hasRowAccent(row)"
+          [class.is-pending]="pending"
+          [style.--lg-i]="i"
+          animate.enter="lg-card-in"
+          (animate.leave)="onCardLeave($event)"
           (click)="onRowClick(row)"
         >
-          <!-- Card Header: Index + Header Columns (configurable via mobileCardHeaderKeys) -->
-          <div
-            class="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-200"
-          >
-            <div class="w-full flex items-center gap-3">
-              <span class="text-sm font-bold text-gray-500">#{{ getRowIndex(row) }}</span>
-              <div class="flex-1 flex items-center justify-between">
-                @for (headerCol of getMobileCardHeaderColumns(); track headerCol.key) {
-                  @if (headerCol.type === 'badge') {
-                    @let badge = getBadgeConfig(getCellValue(row, headerCol), headerCol);
-                    <mat-chip [class]="badge.class" class="!text-xs">
-                      {{ badge.label }}
-                    </mat-chip>
-                  } @else if (headerCol.cellTemplate) {
-                    <ng-container
-                      *ngTemplateOutlet="
-                        headerCol.cellTemplate;
-                        context: { $implicit: row, value: getCellValue(row, headerCol) }
-                      "
-                    />
-                  } @else if (headerCol.type === 'date') {
-                    <span class="text-sm font-medium text-gray-700">
-                      {{ formatDateValue(getCellValue(row, headerCol)) }}
-                    </span>
-                  } @else {
-                    <span class="text-sm font-medium text-gray-700">
-                      {{ formatCellValue(getCellValue(row, headerCol), row, headerCol) }}
-                    </span>
-                  }
-                }
+          <!-- Head: index, title column and trailing columns (mobileCardHeaderKeys) -->
+          <div class="lg-card__head">
+            <span class="lg-card__index">{{ getRowIndex(row) }}</span>
+            @for (
+              headerCol of getMobileCardHeaderColumns();
+              track headerCol.key;
+              let first = $first
+            ) {
+              <div [class]="first ? 'lg-card__title' : 'lg-card__trail'">
+                <ng-container
+                  *ngTemplateOutlet="mobileCell; context: { $implicit: row, column: headerCol }"
+                />
               </div>
-            </div>
+            }
+            @if (pending) {
+              <span class="lg-card__saving" role="status">Saving…</span>
+            }
           </div>
 
-          <!-- Card Body: Other columns -->
-          <div class="px-4 py-3 space-y-2">
-            @for (column of getMobileCardDisplayColumns(i); track column.key) {
-              <div class="flex justify-between items-start gap-2">
-                <span class="text-xs text-gray-500 uppercase shrink-0">{{ column.header }}</span>
-                <div class="text-sm text-gray-700 text-right">
-                  @if (column.cellTemplate) {
-                    <ng-container
-                      *ngTemplateOutlet="
-                        column.cellTemplate;
-                        context: { $implicit: row, value: getCellValue(row, column) }
-                      "
-                    />
-                  } @else {
-                    @switch (column.type) {
-                      @case ('badge') {
-                        @let badge = getBadgeConfig(getCellValue(row, column), column);
-                        <mat-chip [class]="badge.class" class="!text-xs">
-                          {{ badge.label }}
-                        </mat-chip>
-                      }
-                      @case ('boolean') {
-                        @let value = getCellValue(row, column);
-                        <span [class]="value ? 'text-green-600' : 'text-gray-400'">
-                          <mat-icon class="!text-sm">
-                            {{ value ? 'check_circle' : 'cancel' }}
-                          </mat-icon>
-                        </span>
-                      }
-                      @case ('date') {
-                        <span>{{ formatDateValue(getCellValue(row, column)) }}</span>
-                      }
-                      @default {
-                        <span>{{ formatCellValue(getCellValue(row, column), row, column) }}</span>
-                      }
-                    }
-                  }
+          <dl class="lg-card__body">
+            <ng-container
+              *ngTemplateOutlet="
+                mobileRows;
+                context: { $implicit: row, columns: getMobileCardPrimaryColumns() }
+              "
+            />
+
+            @if (isRowExpanded(i)) {
+              <div
+                class="lg-collapse"
+                animate.enter="lg-collapse-in"
+                animate.leave="lg-collapse-out"
+              >
+                <div>
+                  <ng-container
+                    *ngTemplateOutlet="
+                      mobileRows;
+                      context: { $implicit: row, columns: getMobileCardExtraColumns() }
+                    "
+                  />
                 </div>
               </div>
             }
+          </dl>
 
-            <!-- See More / See Less Button -->
-            @if (hasMoreColumns()) {
-              <button
-                type="button"
-                class="w-full text-center text-sm text-blue-600 hover:text-blue-800 flex items-center justify-center gap-1"
-                (click)="toggleRowExpanded(i, $event)"
-              >
-                @if (isRowExpanded(i)) {
-                  <mat-icon class="!text-base">expand_less</mat-icon>
-                  See less
+          @if (hasMoreColumns() || actions.length > 0 || actionsTemplate) {
+            <div class="lg-card__foot">
+              @if (hasMoreColumns()) {
+                <button
+                  type="button"
+                  class="lg-card__more"
+                  [attr.aria-expanded]="isRowExpanded(i)"
+                  (click)="toggleRowExpanded(i, $event)"
+                >
+                  <mat-icon aria-hidden="true">expand_more</mat-icon>
+                  {{ isRowExpanded(i) ? 'Show less' : 'Show more' }}
+                </button>
+              }
+
+              <div class="lg-card__actions" (click)="$event.stopPropagation()">
+                @if (actionsTemplate) {
+                  <ng-container *ngTemplateOutlet="actionsTemplate; context: { $implicit: row }" />
                 } @else {
-                  <mat-icon class="!text-base">expand_more</mat-icon>
-                  See more
-                }
-              </button>
-            }
-          </div>
-
-          <!-- Card Footer: Actions -->
-          @if (actions.length > 0 || actionsTemplate) {
-            <div class="px-4 py-2 bg-gray-50 border-t border-gray-200 flex justify-end gap-2">
-              @if (actionsTemplate) {
-                <ng-container *ngTemplateOutlet="actionsTemplate; context: { $implicit: row }" />
-              } @else {
-                @for (action of actions; track action.id) {
-                  @if (isActionVisible(action, row)) {
-                    <button
-                      mat-icon-button
-                      [color]="action.color || 'default'"
-                      [matTooltip]="getActionTooltip(action, row)"
-                      [disabled]="isActionDisabled(action, row)"
-                      [class]="action.cssClass"
-                      (click)="onActionClick(action, row, $event)"
-                    >
-                      <mat-icon>{{ action.icon }}</mat-icon>
-                    </button>
+                  @for (action of actions; track action.id) {
+                    @if (isActionVisible(action, row)) {
+                      <button
+                        mat-icon-button
+                        [color]="action.color || 'default'"
+                        [attr.aria-label]="getActionTooltip(action, row) || action.id"
+                        [disabled]="isActionDisabled(action, row)"
+                        [class]="action.cssClass"
+                        (click)="onActionClick(action, row, $event)"
+                      >
+                        <mat-icon>{{ action.icon }}</mat-icon>
+                      </button>
+                    }
                   }
                 }
-              }
+              </div>
             </div>
           }
-        </div>
+        </li>
       }
+    </ul>
 
-      <!-- Mobile Pagination -->
-      @if (paginated && dataSource.meta()) {
-        <div class="bg-white shadow rounded-lg px-4 py-3">
-          <app-pagination
-            [page]="dataSource.meta()!.page"
-            [pageSize]="dataSource.meta()!.limit"
-            [total]="dataSource.meta()!.total"
-            (pageChange)="onPageChange($event)"
-          />
-        </div>
+    @if (paginated && dataSource.meta()) {
+      <div class="lg-pager mt-3">
+        <app-pagination
+          [page]="dataSource.meta()!.page"
+          [pageSize]="dataSource.meta()!.limit"
+          [total]="dataSource.meta()!.total"
+          (pageChange)="onPageChange($event)"
+        />
+      </div>
+    }
+  } @else if (dataSource.loading()) {
+    <!-- First load: skeleton cards, not a spinner -->
+    <div class="lg-cards" role="status" [attr.aria-label]="loadingMessage">
+      @for (n of skeletonRows; track n) {
+        <div class="lg-skeleton" [style.--lg-i]="n"><i></i><i></i><i></i></div>
       }
     </div>
   } @else {
+    <app-empty-state
+      [icon]="emptyStateIcon"
+      [title]="emptyStateTitle"
+      [message]="emptyStateMessage"
+      [actionText]="emptyStateActionLabel"
+      [showAction]="!!emptyStateActionLabel"
+      (action)="onEmptyStateAction()"
+    />
+  }
+} @else {
+  <!-- Loading State -->
+  @if (dataSource.loading()) {
+    <app-loading-spinner [message]="loadingMessage" />
+  }
+
+  <!-- Error State -->
+  @if (dataSource.hasError() && !dataSource.loading()) {
+    <app-error-state [title]="errorTitle" [message]="dataSource.error()!" (retry)="onRetry()" />
+  }
+
+  <!-- Empty State -->
+  @if (dataSource.isEmpty() && !dataSource.loading() && !dataSource.hasError()) {
+    <app-empty-state
+      [icon]="emptyStateIcon"
+      [title]="emptyStateTitle"
+      [message]="emptyStateMessage"
+      [actionText]="emptyStateActionLabel"
+      [showAction]="!!emptyStateActionLabel"
+      (action)="onEmptyStateAction()"
+    />
+  }
+
+  <!-- Table with Data -->
+  @if (dataSource.hasData() && !dataSource.loading() && !dataSource.hasError()) {
     <!-- Desktop Table View -->
     <div class="bg-white shadow rounded-lg overflow-hidden">
       <!-- Table Container with optional sticky header -->

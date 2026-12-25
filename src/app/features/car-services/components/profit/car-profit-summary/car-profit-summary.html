@@ -1,5 +1,5 @@
-<!-- Loading State -->
-@if (loading()) {
+<!-- First load. A reload keeps the old figures on screen. -->
+@if (loading() && !summary()) {
   <div class="flex items-center justify-center h-96">
     <mat-spinner diameter="48" />
   </div>
@@ -23,8 +23,8 @@
 }
 
 <!-- Content -->
-@if (summary() && !loading() && !error()) {
-  <div class="space-y-6">
+@if (summary() && !error()) {
+  <div class="space-y-6" [attr.aria-busy]="loading()">
     <!-- Booking Financials Card -->
     <mat-card appearance="outlined">
       <mat-card-content>

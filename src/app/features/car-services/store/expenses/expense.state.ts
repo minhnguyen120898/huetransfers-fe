@@ -1,13 +1,20 @@
 import { Injectable, inject } from '@angular/core';
 import { State, Action, StateContext, Selector } from '@ngxs/store';
 import { tap, catchError } from 'rxjs/operators';
-import { of } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
 import { ExpenseService } from '../../services/expenses/expense.service';
 import { ExpenseActions } from './expense.actions';
 import { ExpenseStateModel, expenseStateDefaults } from './expense.models';
 import { Expense, ExpenseSummary } from '@core/models/car-booking.model';
 import { PaginationMeta } from '@core/models/api.model';
 import { NotificationService } from '@core/services/notification.service';
+import {
+  BackgroundReloader,
+  optimisticAdd,
+  optimisticRemove,
+  optimisticUpdate,
+  sentFields,
+} from '@core/store/optimistic';
 
 @State<ExpenseStateModel>({
   name: 'expense',
@@ -17,6 +24,8 @@ import { NotificationService } from '@core/services/notification.service';
 export class ExpenseState {
   private readonly expenseService = inject(ExpenseService);
   private readonly notification = inject(NotificationService);
+
+  private readonly reloader = new BackgroundReloader();
 
   @Selector()
   static expenses(state: ExpenseStateModel): Expense[] {
@@ -53,18 +62,34 @@ export class ExpenseState {
     return state.lastQueryParams;
   }
 
-  private refresh(ctx: StateContext<ExpenseStateModel>): void {
+  /** Sync the summary and the list with the server after a mutation. The table stays visible. */
+  private refresh(ctx: StateContext<ExpenseStateModel>) {
     const state = ctx.getState();
-    if (state.lastQueryParams) {
-      ctx.dispatch(new ExpenseActions.LoadExpenses(state.lastQueryParams));
-    }
     if (state.summary) {
       ctx.dispatch(new ExpenseActions.LoadExpenseSummary(state.summary.year, state.summary.month));
     }
+    return this.reloadInBackground(ctx);
+  }
+
+  /**
+   * Load the list again after a mutation. It does not set `loading`, so the table stays visible.
+   * The reload waits for optimistic saves that are still in flight (see BackgroundReloader).
+   */
+  private reloadInBackground(ctx: StateContext<ExpenseStateModel>) {
+    const lastQueryParams = ctx.getState().lastQueryParams;
+    if (!lastQueryParams) {
+      return EMPTY;
+    }
+    return this.reloader.reload(
+      () => this.expenseService.getExpenses(lastQueryParams),
+      (response) => ctx.patchState({ expenses: response.data, meta: response.meta }),
+    );
   }
 
   @Action(ExpenseActions.LoadExpenses)
   loadExpenses(ctx: StateContext<ExpenseStateModel>, action: ExpenseActions.LoadExpenses) {
+    // This load replaces a background reload that waits or is in flight.
+    this.reloader.cancel();
     ctx.patchState({ loading: true, error: null, lastQueryParams: action.params });
     return this.expenseService.getExpenses(action.params).pipe(
       tap((response) => {
@@ -132,8 +157,22 @@ export class ExpenseState {
 
   @Action(ExpenseActions.CreateExpense)
   createExpense(ctx: StateContext<ExpenseStateModel>, action: ExpenseActions.CreateExpense) {
-    ctx.patchState({ loading: true, error: null });
-    return this.expenseService.createExpense(action.dto).pipe(
+    const now = new Date().toISOString();
+
+    return optimisticAdd(ctx, {
+      key: 'expenses',
+      draft: {
+        ...action.dto,
+        note: action.dto.note ?? null,
+        isActive: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      request: this.expenseService.createExpense(action.dto),
+      position: 'start',
+      // The new row shows immediately only when the list on screen will contain it.
+      query: ctx.getState().lastQueryParams,
+    }).pipe(
       tap((expense) => {
         ctx.dispatch(new ExpenseActions.CreateExpenseSuccess(expense));
       }),
@@ -150,7 +189,7 @@ export class ExpenseState {
   createExpenseSuccess(ctx: StateContext<ExpenseStateModel>) {
     ctx.patchState({ loading: false, error: null });
     this.notification.showSuccess('Expense created successfully');
-    this.refresh(ctx);
+    return this.refresh(ctx);
   }
 
   @Action(ExpenseActions.CreateExpenseFailure)
@@ -158,14 +197,19 @@ export class ExpenseState {
     ctx: StateContext<ExpenseStateModel>,
     action: ExpenseActions.CreateExpenseFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // The optimistic change is already reverted. Keep the list visible.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to create expense');
   }
 
   @Action(ExpenseActions.UpdateExpense)
   updateExpense(ctx: StateContext<ExpenseStateModel>, action: ExpenseActions.UpdateExpense) {
-    ctx.patchState({ loading: true, error: null });
-    return this.expenseService.updateExpense(action.id, action.dto).pipe(
+    return optimisticUpdate(ctx, {
+      key: 'expenses',
+      id: action.id,
+      changes: sentFields(action.dto),
+      request: this.expenseService.updateExpense(action.id, action.dto),
+    }).pipe(
       tap((expense) => {
         ctx.dispatch(new ExpenseActions.UpdateExpenseSuccess(expense));
       }),
@@ -187,7 +231,7 @@ export class ExpenseState {
     const expenses = state.expenses.map((e) => (e.id === action.expense.id ? action.expense : e));
     ctx.patchState({ expenses, loading: false, error: null });
     this.notification.showSuccess('Expense updated successfully');
-    this.refresh(ctx);
+    return this.refresh(ctx);
   }
 
   @Action(ExpenseActions.UpdateExpenseFailure)
@@ -195,14 +239,18 @@ export class ExpenseState {
     ctx: StateContext<ExpenseStateModel>,
     action: ExpenseActions.UpdateExpenseFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // The optimistic change is already reverted. Keep the list visible.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to update expense');
   }
 
   @Action(ExpenseActions.DeleteExpense)
   deleteExpense(ctx: StateContext<ExpenseStateModel>, action: ExpenseActions.DeleteExpense) {
-    ctx.patchState({ loading: true, error: null });
-    return this.expenseService.deleteExpense(action.id).pipe(
+    return optimisticRemove(ctx, {
+      key: 'expenses',
+      id: action.id,
+      request: this.expenseService.deleteExpense(action.id),
+    }).pipe(
       tap(() => {
         ctx.dispatch(new ExpenseActions.DeleteExpenseSuccess(action.id));
       }),
@@ -223,7 +271,7 @@ export class ExpenseState {
     const expenses = ctx.getState().expenses.filter((e) => e.id !== action.id);
     ctx.patchState({ expenses, loading: false, error: null });
     this.notification.showSuccess('Expense deleted successfully');
-    this.refresh(ctx);
+    return this.refresh(ctx);
   }
 
   @Action(ExpenseActions.DeleteExpenseFailure)
@@ -231,7 +279,8 @@ export class ExpenseState {
     ctx: StateContext<ExpenseStateModel>,
     action: ExpenseActions.DeleteExpenseFailure,
   ) {
-    ctx.patchState({ loading: false, error: action.error });
+    // The optimistic change is already reverted. Keep the list visible.
+    ctx.patchState({ loading: false });
     this.notification.showError('Failed to delete expense');
   }
 

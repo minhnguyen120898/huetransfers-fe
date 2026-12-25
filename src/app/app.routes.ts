@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, forceChangePasswordGuard, adminGuard } from '@features/auth';
+import { afterPaintGuard } from '@core/routing';
 
 export const routes: Routes = [
   {
@@ -44,6 +45,7 @@ export const routes: Routes = [
   {
     path: '',
     canActivate: [authGuard, forceChangePasswordGuard],
+    canActivateChild: [afterPaintGuard],
     loadComponent: () => import('./layout/layout-shell').then((m) => m.LayoutShell),
     children: [
       {

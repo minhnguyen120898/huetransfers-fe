@@ -1,0 +1,674 @@
+// Mobile app shell: neutral backdrop, floating glass header, tab bar and "More" sheet.
+// Markup lives in src/app/layout/mobile-shell.
+@use './tokens' as *;
+
+@media #{$mobile} {
+  html,
+  body {
+    background: var(--lg-mist);
+    color: var(--lg-ink);
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  // ----- Shell frame -----
+  .lg-shell {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    color: var(--lg-ink);
+    isolation: isolate;
+
+    // Scroll edge: content fades out under the tab bar.
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(var(--lg-bottom-clearance) + 8px);
+      z-index: 35;
+      pointer-events: none;
+      background: linear-gradient(
+        0deg,
+        rgba(var(--lg-mist-rgb), 0.94) 12%,
+        rgba(var(--lg-mist-rgb), 0)
+      );
+    }
+  }
+
+  .lg-content {
+    position: absolute;
+    inset: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    padding: calc(var(--lg-header-h) + 8px) var(--lg-gutter) var(--lg-bottom-clearance);
+    scroll-padding-top: var(--lg-header-h);
+    // Touch screens show no scrollbar track. The desktop-style bar would cut into the glass.
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    // Direction of the page entrance. The shell sets data-dir before each navigation.
+    &[data-dir='forward'] {
+      --lg-page-dx: 34px;
+      --lg-page-dy: 0px;
+    }
+
+    &[data-dir='back'] {
+      --lg-page-dx: -34px;
+      --lg-page-dy: 0px;
+    }
+
+    // The routed page is the element after the outlet. `.lg-page` is the element
+    // that the main layout moves between the mobile and the desktop layout.
+    > .lg-page > router-outlet + * {
+      display: block;
+      animation: lg-page-in var(--lg-dur) var(--lg-spring-soft) backwards;
+      transition: opacity 180ms var(--lg-ease-out);
+    }
+
+    // The new page is not ready. The old page fades, but only when the wait is long enough to see.
+    &.is-navigating > .lg-page > router-outlet + * {
+      opacity: 0.4;
+      pointer-events: none;
+      transition-delay: 120ms;
+    }
+  }
+
+  // ----- Header -----
+  .lg-header {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 30;
+    padding: var(--lg-safe-top) var(--lg-gutter) 0;
+
+    // Scroll edge: a progressive blur that appears when content moves under the header.
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 -18px;
+      z-index: -1;
+      pointer-events: none;
+      background: linear-gradient(
+        180deg,
+        rgba(var(--lg-mist-rgb), 0.92),
+        rgba(var(--lg-mist-rgb), 0.4)
+      );
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      backdrop-filter: blur(18px) saturate(170%);
+      -webkit-mask-image: linear-gradient(180deg, #000 62%, transparent);
+      mask-image: linear-gradient(180deg, #000 62%, transparent);
+      opacity: 0;
+      transition: opacity 320ms var(--lg-ease-out);
+    }
+
+    &.is-scrolled::before {
+      opacity: 1;
+    }
+  }
+
+  .lg-header__bar {
+    height: var(--lg-header-bar);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .lg-header__title {
+    margin: 0;
+    min-width: 0;
+    flex: 1;
+    font-family: var(--font-clash-display);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--lg-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transform-origin: left center;
+    transition: transform var(--lg-dur) var(--lg-spring-soft);
+
+    // A new title replaces the old one on navigation.
+    > span {
+      display: inline-block;
+      animation: lg-page-in var(--lg-dur) var(--lg-spring-soft) both;
+      --lg-page-dy: 10px;
+    }
+  }
+
+  .lg-header.is-scrolled .lg-header__title {
+    transform: scale(0.8);
+  }
+
+  .lg-avatar {
+    flex-shrink: 0;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    padding: 0;
+    border: 0;
+    // Same gradient as the logo in the desktop navbar (amber-500 to orange-600).
+    background: linear-gradient(to bottom right, #f59e0b, #ea580c);
+    background: linear-gradient(
+      to bottom right in oklab,
+      var(--color-amber-500, #f59e0b),
+      var(--color-orange-600, #ea580c)
+    );
+    box-shadow: 0 6px 14px -6px rgba(28, 39, 94, 0.4);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: transform var(--lg-dur) var(--lg-spring);
+
+    &:active {
+      transform: scale(0.88);
+      transition-duration: 90ms;
+    }
+  }
+
+  .lg-brand-mark {
+    display: block;
+    // Same ratio as the navbar logo: a 24px icon in a 40px tile.
+    width: 60%;
+
+    > svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+  }
+
+  // Context row: selected month. It folds away while the user scrolls down.
+  .lg-header__context {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows var(--lg-dur) var(--lg-spring-soft),
+      opacity 220ms var(--lg-ease-out);
+  }
+
+  .lg-header.is-condensed .lg-header__context {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .lg-header__context-inner {
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    // Room for the pill shadows inside the clipped box.
+    padding: 2px 2px 8px;
+    margin: 0 -2px;
+
+    // Material fields become glass pills.
+    .mat-mdc-form-field {
+      width: 100%;
+    }
+
+    .mat-mdc-text-field-wrapper {
+      height: 38px;
+      border-radius: var(--lg-radius-pill);
+      background: var(--lg-glass-fill);
+      -webkit-backdrop-filter: var(--lg-glass-filter);
+      backdrop-filter: var(--lg-glass-filter);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 6px 14px -8px rgba(28, 39, 94, 0.3);
+      padding: 0 14px;
+    }
+
+    .mdc-notched-outline > * {
+      border-color: rgba(255, 255, 255, 0.7) !important;
+    }
+
+    .mdc-notched-outline__leading {
+      border-radius: var(--lg-radius-pill) 0 0 var(--lg-radius-pill) !important;
+      width: 20px !important;
+    }
+
+    .mdc-notched-outline__trailing {
+      border-radius: 0 var(--lg-radius-pill) var(--lg-radius-pill) 0 !important;
+    }
+
+    // The icon says what the pill is. The label stays for screen readers.
+    .mat-mdc-floating-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .mdc-notched-outline__notch {
+      width: 0 !important;
+      padding: 0 !important;
+    }
+
+    .mat-mdc-form-field-infix {
+      min-height: 38px;
+      padding-top: 8px !important;
+      padding-bottom: 8px !important;
+      width: auto;
+    }
+
+    .mat-mdc-select-value,
+    .mat-mdc-input-element {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--lg-ink);
+    }
+
+    // Material removes the field padding on the side of an icon. Give the icon its own inset.
+    .mat-mdc-form-field-icon-prefix {
+      padding: 0 2px 0 14px;
+    }
+
+    .mat-mdc-form-field-icon-suffix {
+      padding: 0 10px 0 2px;
+    }
+
+    .mat-mdc-form-field-icon-prefix,
+    .mat-mdc-form-field-icon-suffix {
+      color: var(--lg-indigo);
+
+      .mat-icon,
+      .mat-mdc-icon-button {
+        padding: 0 4px 0 0;
+        width: 24px;
+        height: 24px;
+        font-size: 20px;
+        line-height: 24px;
+      }
+
+      .mat-mdc-icon-button .mat-mdc-button-touch-target {
+        width: 42px;
+        height: 42px;
+      }
+
+      svg {
+        width: 20px;
+        height: 20px;
+      }
+    }
+  }
+
+  // ----- Tab bar -----
+  .lg-tabbar {
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--lg-safe-bottom) + var(--lg-tabbar-gap));
+    height: var(--lg-tabbar-h);
+    z-index: 40;
+    padding: 6px;
+    display: grid;
+    grid-template-columns: repeat(var(--lg-tab-count, 5), minmax(0, 1fr));
+    border-radius: var(--lg-radius-pill);
+    border: 1px solid var(--lg-glass-edge);
+    background: var(--lg-glass-fill);
+    -webkit-backdrop-filter: var(--lg-glass-filter);
+    backdrop-filter: var(--lg-glass-filter);
+    box-shadow: var(--lg-glass-shadow);
+  }
+
+  // The lens: a brighter drop of glass under the active tab.
+  .lg-tabbar__lens {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 6px;
+    width: calc((100% - 12px) / var(--lg-tab-count, 5));
+    transform: translateX(calc(var(--lg-tab-index, 0) * 100%));
+    transition: transform 640ms var(--lg-spring);
+    pointer-events: none;
+
+    > i {
+      display: block;
+      height: 100%;
+      border-radius: var(--lg-radius-pill);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.62));
+      box-shadow:
+        inset 0 1px 0 #fff,
+        inset 0 -8px 14px -8px rgba(66, 102, 233, 0.3),
+        0 8px 18px -8px rgba(28, 39, 94, 0.36);
+      animation: lg-lens-travel 520ms var(--lg-ease-out);
+    }
+  }
+
+  .lg-tab {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--lg-radius-pill);
+    background: none;
+    color: var(--lg-ink-soft);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 240ms var(--lg-ease-out);
+
+    .mat-icon {
+      width: 24px;
+      height: 24px;
+      font-size: 24px;
+      transition: transform var(--lg-dur) var(--lg-spring);
+    }
+
+    > span {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &:active .mat-icon {
+      transform: scale(0.82);
+      transition-duration: 90ms;
+    }
+
+    &.is-active {
+      color: var(--lg-indigo);
+
+      .mat-icon {
+        animation: lg-icon-bounce 560ms var(--lg-spring);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--lg-indigo);
+      outline-offset: -2px;
+    }
+  }
+
+  // ----- "More" sheet -----
+  .lg-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 50;
+    background: rgba(19, 26, 58, 0.34);
+
+    &.lg-scrim-in {
+      animation: lg-fade-in 320ms var(--lg-ease-out) both;
+    }
+
+    &.lg-scrim-out {
+      animation: lg-fade-out 240ms var(--lg-ease-in) both;
+    }
+  }
+
+  .lg-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    max-height: calc(100dvh - var(--lg-safe-top) - 28px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    // The extra 48px hides the gap when the spring overshoots.
+    margin-bottom: -48px;
+    padding: 8px 18px calc(var(--lg-safe-bottom) + 20px + 48px);
+    border-radius: var(--lg-radius-sheet) var(--lg-radius-sheet) 0 0;
+    border: 1px solid var(--lg-glass-edge);
+    border-bottom: 0;
+    // No backdrop filter: the fill is almost opaque, and a blur under a moving sheet drops frames.
+    background: var(--lg-glass-fill-strong);
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 -20px 50px -14px rgba(28, 39, 94, 0.4);
+
+    // The sheet takes focus when it opens. It does not need a focus ring.
+    &:focus {
+      outline: none;
+    }
+
+    &.lg-sheet-in {
+      animation: lg-sheet-in var(--lg-dur) var(--lg-spring-soft) both;
+    }
+
+    &.lg-sheet-out {
+      animation: lg-sheet-out 240ms var(--lg-ease-in) both;
+    }
+  }
+
+  .lg-grabber {
+    width: 40px;
+    height: 5px;
+    margin: 2px auto 0;
+    border-radius: var(--lg-radius-pill);
+    background: rgba(19, 26, 58, 0.2);
+  }
+
+  // Drag zone: bigger than the grabber so a thumb can catch it.
+  .lg-sheet__handle {
+    padding: 6px 0 14px;
+    margin: 0 -18px;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .lg-account {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 2px 16px;
+
+    .lg-avatar {
+      width: 48px;
+      height: 48px;
+      pointer-events: none;
+    }
+  }
+
+  .lg-account__name {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--lg-ink);
+    line-height: 1.25;
+  }
+
+  .lg-account__email {
+    font-size: 13px;
+    color: var(--lg-ink-soft);
+    overflow-wrap: anywhere;
+  }
+
+  .lg-more-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .lg-more-tile {
+    width: 100%;
+    min-height: 92px;
+    padding: 12px 6px 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    border-radius: 22px;
+    border: 1px solid var(--lg-card-edge);
+    background: #fff;
+    box-shadow: var(--lg-frost-shadow);
+    color: var(--lg-ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform var(--lg-dur) var(--lg-spring);
+    // Short: the tiles must be ready to press when the sheet arrives.
+    animation: lg-pop-in 300ms var(--lg-spring-soft) backwards;
+    animation-delay: calc(var(--lg-i, 0) * 14ms);
+
+    .mat-icon {
+      width: 40px;
+      height: 40px;
+      font-size: 22px;
+      line-height: 40px;
+      border-radius: 50%;
+      color: var(--lg-indigo);
+      background: rgba(66, 102, 233, 0.11);
+    }
+
+    &:active {
+      transform: scale(0.93);
+      transition-duration: 90ms;
+    }
+
+    &.is-active {
+      color: var(--lg-indigo);
+      border-color: rgba(66, 102, 233, 0.45);
+
+      .mat-icon {
+        color: #fff;
+        background: var(--lg-indigo);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--lg-indigo);
+      outline-offset: 2px;
+    }
+  }
+
+  .lg-sheet__logout {
+    width: 100%;
+    height: 52px;
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: var(--lg-radius-pill);
+    border: 1px solid rgba(216, 67, 59, 0.22);
+    background: rgba(216, 67, 59, 0.08);
+    color: var(--lg-danger);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform var(--lg-dur) var(--lg-spring);
+
+    &:active {
+      transform: scale(0.97);
+      transition-duration: 90ms;
+    }
+  }
+
+  // ----- Install banner in the "More" sheet (iPhone and iPad, before the app is on the Home Screen) -----
+  .lg-install {
+    margin-top: 14px;
+    padding: 10px 8px 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-radius: 22px;
+    border: 1px solid var(--lg-card-edge);
+    background: #fff;
+    box-shadow: var(--lg-frost-shadow);
+    color: var(--lg-ink);
+
+    &.lg-install-out {
+      animation: lg-fade-out 200ms var(--lg-ease-in) both;
+    }
+  }
+
+  .lg-install__icon {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    box-shadow: 0 2px 6px rgba(28, 39, 94, 0.18);
+  }
+
+  .lg-install__text {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--lg-ink-soft);
+
+    strong {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--lg-ink);
+    }
+
+    .mat-icon {
+      width: 18px;
+      height: 18px;
+      font-size: 18px;
+      vertical-align: -4px;
+      color: var(--lg-indigo);
+    }
+  }
+
+  .lg-install__close {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--lg-ink-soft);
+    cursor: pointer;
+
+    &:active {
+      background: rgba(19, 26, 58, 0.08);
+    }
+  }
+}
+
+// Tablets: the floating chrome keeps a phone-like width and sits in the centre.
+@media (min-width: 768px) and #{$mobile} {
+  .lg-tabbar {
+    left: 50%;
+    right: auto;
+    width: min(560px, calc(100% - 24px));
+    // `translate`, not `transform`: the entrance animations use `transform`.
+    translate: -50% 0;
+  }
+
+  .lg-sheet {
+    left: 50%;
+    right: auto;
+    width: min(600px, 100%);
+    translate: -50% 0;
+  }
+}
