@@ -4,6 +4,29 @@
 // after the global stylesheet and have the same specificity.
 @use './tokens' as *;
 
+// A toolbar pill with its label inside, above the value.
+// Material puts the label on the outline, and these fields have no outline.
+@mixin labelled-pill {
+  // Same height as the search bar, the date pill on phones and the round buttons.
+  --mat-form-field-container-height: 44px;
+  --mat-form-field-outlined-container-shape: 22px;
+
+  // The value is 25px high: 18 + 25 + 1 = 44.
+  .mat-mdc-form-field-infix {
+    min-height: 44px;
+    padding-top: 18px;
+    padding-bottom: 1px;
+  }
+
+  .mat-mdc-floating-label.mdc-floating-label--float-above {
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--lg-ink-soft);
+    // The label starts 4px below the middle of the field (26px). This puts it 5px from the top.
+    transform: translateY(-21px) !important;
+  }
+}
+
 @media #{$mobile} {
   html {
     // Text fields: 16px stops iOS from zooming the page on focus.
@@ -78,8 +101,10 @@
 
   // Pill fields draw their own edge. Material draws the outline in three pieces
   // whose corners do not match the fill, so the fill shows outside the line.
+  // `.lg-toolbar-date` is on the field itself, or on `app-date-range-picker` around it.
   html app-search-bar .mat-mdc-form-field,
   html .lg-toolbar .lg-toolbar-date.mat-mdc-form-field,
+  html .lg-toolbar .lg-toolbar-date .mat-mdc-form-field,
   html .lg-toolbar .lg-filters .mat-mdc-form-field {
     .mdc-text-field--outlined {
       border-radius: 22px;
@@ -103,29 +128,32 @@
   }
 
   // Toolbar filters: the label sits inside the pill, above the value.
-  // Material puts it on the outline, and this field has no outline.
   html .lg-toolbar .lg-filters > .mat-mdc-form-field {
-    --mat-form-field-container-height: 48px;
-    --mat-form-field-outlined-container-shape: 22px;
-
-    .mat-mdc-form-field-infix {
-      min-height: 48px;
-      padding-top: 22px;
-      padding-bottom: 6px;
-    }
-
-    .mat-mdc-floating-label.mdc-floating-label--float-above {
-      font-size: 11px;
-      line-height: 14px;
-      color: var(--lg-ink-soft);
-      // The label starts at the middle of the field (24px). This puts it 7px from the top.
-      transform: translateY(-17px) !important;
-    }
+    @include labelled-pill;
 
     .mat-mdc-select {
       font-size: 14px;
       line-height: 20px;
       color: var(--lg-ink);
+    }
+  }
+
+  // Tablets: the date field is next to the filters, so it has the same shape.
+  // On phones it is a compact pill with no label (see _surfaces.scss).
+  @media (min-width: 768px) {
+    html .lg-toolbar .lg-toolbar-date.mat-mdc-form-field,
+    html .lg-toolbar .lg-toolbar-date .mat-mdc-form-field {
+      @include labelled-pill;
+      --mat-form-field-container-text-size: 14px;
+
+      // This label starts 1px higher than the label of a select.
+      .mat-mdc-floating-label.mdc-floating-label--float-above {
+        transform: translateY(-20px) !important;
+      }
+
+      .mat-date-range-input {
+        color: var(--lg-ink);
+      }
     }
   }
 
@@ -213,6 +241,12 @@
     .mat-mdc-tab-body,
     .mat-mdc-tab-body-content {
       overflow: visible;
+    }
+
+    // The tab body is a flex item. Without this, a wide table makes it wider
+    // than the screen, and the toolbar goes off the screen with it.
+    .mat-mdc-tab-body {
+      min-width: 0;
     }
 
     // The header margin is the only gap between the tabs and the tab content.
